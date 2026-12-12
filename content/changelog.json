@@ -1,7 +1,16 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-12T20:04:00+08:00",
+  "updated_at": "2026-12-12T23:39:28+08:00",
   "items": [
+    {
+      "id": "immutable-runtime-base-20261212",
+      "title": "T3FAP v3.1.2 固定运行环境镜像层复用",
+      "content": "优化：主应用发布固定继承已发布 v3.1.1 多架构镜像，复用已存在的 Python 运行依赖、系统工具及 Chromium 镜像层\n优化：每次发布只替换应用与前端文件，避免常规应用更新重新下载约 520 MiB 的运行环境层\n修复：运行依赖声明变化时阻止直接发布，要求先显式刷新并验证固定运行环境摘要\n说明：v3.1.2 已构建并验证 linux/amd64、linux/arm64，latest 与 v3.1.2 指向同一镜像清单；与 v3.1.1 比较，新缺失镜像层均约 3.7 MiB（完整压缩镜像 amd64 约 671.85 MiB，arm64 约 669.57 MiB）",
+      "status": "published",
+      "published_at": "2026-12-12T23:39:28+08:00",
+      "updated_at": "2026-12-12T23:39:28+08:00",
+      "created_at": "2026-12-12T22:45:00+08:00"
+    },
     {
       "id": "docker-release-layer-cache-20261212",
       "title": "T3FAP v3.1.1 镜像分层优化",
