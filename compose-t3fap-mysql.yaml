@@ -1,0 +1,90 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: t3fap-mysql
+    restart: always
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-t3mt_next}
+      MYSQL_USER: ${MYSQL_USER:-t3mt}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 设置 MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 设置 MYSQL_ROOT_PASSWORD}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - t3fap_net
+
+  t3fap:
+    image: ${T3FAP_IMAGE:-ghcr.io/qq85423296/t3fap:latest}
+    container_name: t3fap
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "${T3FAP_PORT:-8521}:8521"
+    environment:
+      TZ: Asia/Shanghai
+      T3MT_ENV: production
+      T3MT_RUN_MIGRATIONS: "${T3MT_RUN_MIGRATIONS:-1}"
+      T3FAP_INSTALL_TYPE: compose
+      T3FAP_UPDATE_AGENT_URL: http://t3fap-update-agent:8787
+      T3FAP_UPDATE_AGENT_TOKEN_FILE: /run/t3fap-update/token
+      T3MT_LOG_LEVEL: INFO
+      T3MT_PUBLIC_BASE_URL: "${T3MT_PUBLIC_BASE_URL:-}"
+      T3MT_DATABASE_URL: mysql+pymysql://${MYSQL_USER:-t3mt}:${MYSQL_PASSWORD:?请在 .env 设置 MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-t3mt_next}?charset=utf8mb4
+      T3MT_ENABLE_QQBOT_GATEWAY: "0"
+      T3MT_QQBOT_GATEWAY_RETRY_SECONDS: "15"
+    volumes:
+      - ./logs:/app/storage/logs
+      - ./packages:/app/storage/packages
+      - ./runtime:/app/storage/runtime
+      - ./downloads:/app/backend/downloads
+      - t3fap-update-token:/run/t3fap-update:ro
+    networks: [t3fap_net, update-control]
+
+  t3fap-update-agent:
+    image: ${T3FAP_UPDATER_IMAGE:-ghcr.io/qq85423296/t3fap:updater-latest}
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      T3FAP_INSTALL_TYPE: compose
+      T3FAP_UPDATE_SERVICE: t3fap
+      T3FAP_UPDATE_APP_URL: http://t3fap:8521
+      T3FAP_UPDATE_IMAGE: ${T3FAP_IMAGE:-ghcr.io/qq85423296/t3fap:latest}
+      T3FAP_UPDATE_TOKEN_DIR: /run/secrets/t3fap-update
+      T3FAP_UPDATE_STATE_DIR: /var/lib/t3fap-update
+      T3FAP_AUTO_UPDATE_ENABLED: "${T3FAP_AUTO_UPDATE_ENABLED:-false}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - t3fap-update-token:/run/secrets/t3fap-update
+      - t3fap-update-state:/var/lib/t3fap-update
+    networks: [update-control]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  t3fap_net:
+    driver: bridge
+  update-control:
+    internal: true
+volumes:
+  t3fap-update-token:
+  t3fap-update-state:

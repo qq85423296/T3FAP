@@ -38,83 +38,60 @@ T3MT Film Auto Platform，简称 `T3FAP`，是一个面向影视自动化场景�
 - `automation.wecom_app`
 - `assistant.wecom_bot`
 
-## Docker 镜像
+## Docker 镜像与安装（v3.1.8）
 
-- 镜像名称：`ghcr.io/qq85423296/t3fap:latest`
-- 默认对外端口：`8521`
-- 默认页面地址：`http://127.0.0.1:8521`
-- 默认健康检查地址：`http://127.0.0.1:8521/api/health`
+三个模板任选一个，保存为原项目目录中的 `compose.yaml`。安装后可从左上角检查版本并手动升级主应用。定时更新默认关闭。
 
-## 推荐部署方式
+| 模板 | 数据库与默认目录 |
+| --- | --- |
+| [默认 MySQL](./compose.yaml) | `./mysql-data`、`./data`、`./downloads`；路径可通过 `.env` 指定 |
+| [MySQL 分目录](./compose-t3fap-mysql.yaml) | `./mysql-data`、`./logs`、`./packages`、`./runtime`、`./downloads` |
+| [SQLite](./compose-t3fap-sqlite.yaml) | `./runtime/t3mt-next.db`、`./logs`、`./packages`、`./downloads`，无需 MySQL |
 
-仓库已提供可直接运行的 [`compose.yaml`](./compose.yaml)，默认启动：
+### 新安装
 
-- `t3fap` 应用容器
-- `mysql:8.0` 数据库容器
+MySQL 用户先在同目录复制 [`.env.example`](./.env.example) 为 `.env` 并设置 `MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`。使用两组独立随机长密码，建议使用字母数字，避免连接串中的特殊字符。SQLite 不需要这两项。新安装默认运行数据库迁移；已有实例务必保留原迁移设置，原来关闭的继续使用 `T3MT_RUN_MIGRATIONS=0`。默认服务端口 8521，可通过 `T3FAP_PORT` 调整。按需设置 `T3MT_PUBLIC_BASE_URL` 为客户端可访问的地址。不要公开 `.env`。
 
-本地持久化目录：
-
-- `./mysql-data`：MySQL 数据文件
-- `./data`：应用运行数据、日志、包缓存
-- `./downloads`：下载文件、STRM 输出和本地目录相关输出
-
-### 1. 准备环境变量
-
-先复制示例环境文件，再按你的实际环境修改：
-
-```bash
-cp .env.example .env
-```
-
-Windows PowerShell 也可以使用：
-
-```powershell
-Copy-Item .env.example .env
-```
-
-至少建议检查这些值：
-
-- `T3MT_PUBLIC_BASE_URL`
-- `MYSQL_PASSWORD`
-- `MYSQL_ROOT_PASSWORD`
-
-如果浏览器、Emby、Jellyfin 或其他播放器通过局域网 IP 或域名访问 T3FAP，请把 `T3MT_PUBLIC_BASE_URL` 改成真实访问地址，不要保留为 `127.0.0.1`。
-
-### 2. 启动服务
-
-先创建目录：
-
-```bash
-mkdir -p mysql-data data downloads
-```
-
-再启动：
-
-```bash
+```sh
+docker compose config --quiet
+docker compose pull
 docker compose up -d
+docker compose ps
 ```
 
-应用会先等待 MySQL 就绪，然后执行 `alembic upgrade head`，最后再启动 API 服务。
+访问 `http://NAS地址:8521`。更新代理使用独立内部网络和自动初始化的共享令牌卷，不要映射 8787 端口。**代理挂载 Docker 套接字，有主机级控制能力**，仅使用可信镜像；主应用不挂载套接字。若不接受该权限，不要启动代理，改用手动拉取更新。
 
-### 3. 启动验证
+### 老用户：一次性接入在线更新
 
-```bash
-curl http://127.0.0.1:8521/
-curl http://127.0.0.1:8521/api/health
+**不要盲目覆盖旧配置。** 先保存原 Compose、`.env` 并备份数据库及应用数据，在原目录、原项目名称下操作。核对实际挂载源、端口、服务名、数据库连接和自定义启动参数。原公开配置曾使用 `/vol2/1000/docker/t3fap/mysql-data`、`/vol2/1000/docker/t3fap/data`、`/vol1/1000/downloads/t3mt/strm`；默认模板已改为相对路径，仅默认模板适用，旧用户需分别设置 `T3FAP_MYSQL_PATH`、`T3FAP_DATA_PATH`、`T3FAP_DOWNLOADS_PATH` 指向自己的原目录。分目录方案请直接沿用原挂载。不要在升级时切换数据库类型或改密码。
+
+最稳妥的办法是保留旧服务，仅合入模板中主应用的三个 `T3FAP_` 环境项、令牌只读挂载和 `update-control` 网络，再合入完整的 `t3fap-update-agent` 服务、内部网络定义与两个命名卷。若主应用服务名不是 `t3fap`，同步调整代理的 `T3FAP_UPDATE_SERVICE` 和 `T3FAP_UPDATE_APP_URL`。确认无误后在原项目执行：
+
+```sh
+docker compose config --quiet
+docker compose pull t3fap t3fap-update-agent
+docker compose up -d --no-deps t3fap t3fap-update-agent
+docker compose ps
 ```
 
-预期：
+以上命令假设原数据库正在运行，主服务名为 `t3fap`。不要执行 `down -v`。发生容器重名时先核实旧容器的 Compose 项目和服务标签、数据目录及端口，不要直接删除。找不到令牌时检查两端是否使用同一令牌卷、代理是否健康及目录权限；无需手填或公开令牌。更新代理自身与 Compose 配置变更仍需手动重新部署。
 
-- `/` 返回 T3FAP 页面
-- `/api/health` 返回 JSON 健康检查结果
+### 镜像源与更新
 
-## 数据持久化说明
+默认使用 `ghcr.io/qq85423296/t3fap:latest` 和同仓库的 `updater-latest`。如需切换南京大学镜像，在 `.env` 一起设置（同步进度以镜像站为准）：
 
-用户数据不会只存在容器层里。
+```dotenv
+T3FAP_IMAGE=ghcr.nju.edu.cn/qq85423296/t3fap:latest
+T3FAP_UPDATER_IMAGE=ghcr.nju.edu.cn/qq85423296/t3fap:updater-latest
+```
 
-- MySQL 数据保存在 `./mysql-data`
-- 应用运行数据保存在 `./data`
-- 下载文件和输出文件保存在 `./downloads`
+主应用和代理的目标镜像必须同源。设置 `T3FAP_AUTO_UPDATE_ENABLED=true` 才会开启定时自动更新；保留默认值仍可手动一键更新。发现版本依赖公开更新日志，能发现版本不代表本机代理可用。
+
+### 飞牛安装
+
+本次仅发布 Compose 配置，尚未发布签名的 v3.1.8 飞牛安装包。
+
+飞牛安装包与 Compose 部署二选一，勿在同一端口重复安装。FPK 的升级请用原应用的升级入口，先备份配置和数据。构建素材 ZIP 不能作为 FPK 安装。请核实包来源和校验值，签名与实机兼容性以实际发布说明为准。
 
 ## 开发规则
 
@@ -122,47 +99,6 @@ curl http://127.0.0.1:8521/api/health
 - `plugin.json` 里的 `version` 要和后端 `plugin_version` 保持一致。
 - 提交前执行 `python tools/validate_plugin_versions.py` 做一次版本一致性校验。
 - 调整完成后请提交并推送到远程仓库，避免远端仍停留在旧版本。
-
-因为这些路径都映射到宿主机目录，所以只要保留这些目录，删除并重建容器也不会丢失用户数据。
-
-不建议在正常升级时使用：
-
-```bash
-docker compose down -v
-```
-
-当前仓库默认使用的是本地目录挂载，不是 named volume，但养成避免 `-v` 的习惯更稳妥，后续如果你改成 volume 部署时也不容易误删数据。
-
-## 更新镜像
-
-```bash
-docker compose pull
-docker compose up -d
-```
-
-建议在大版本升级前备份：
-
-- `./mysql-data`
-- `./data`
-- `./downloads`
-
-## SQLite 回退方案
-
-SQLite 仍然支持，但现在只建议用于快速演示、临时测试或轻量单机场景，不再作为默认部署方式。
-
-如果确实想继续使用 SQLite，可以手动执行：
-
-```bash
-docker run -d --name t3fap \
-  -p 8521:8521 \
-  -e T3MT_PUBLIC_BASE_URL=http://127.0.0.1:8521 \
-  -e T3MT_DATABASE_URL=sqlite:////app/storage/runtime/t3mt-next.db \
-  -v ./data:/app/storage \
-  -v ./downloads:/app/backend/downloads \
-  ghcr.io/qq85423296/t3fap:latest
-```
-
-长期运行仍推荐 MySQL。
 
 ## 第三方插件开发文档
 

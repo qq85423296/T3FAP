@@ -3,60 +3,86 @@ services:
     image: mysql:8.0
     container_name: t3fap_mysql
     restart: always
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
     environment:
-      MYSQL_ROOT_PASSWORD: change_root_me
-      MYSQL_DATABASE: t3mt_next
-      MYSQL_USER: t3mt
-      MYSQL_PASSWORD: change_me
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-t3mt_next}
+      MYSQL_USER: ${MYSQL_USER:-t3mt}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 设置 MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 设置 MYSQL_ROOT_PASSWORD}
       TZ: Asia/Shanghai
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     volumes:
-      - /vol2/1000/docker/t3fap/mysql-data:/var/lib/mysql
+      - ${T3FAP_MYSQL_PATH:-./mysql-data}:/var/lib/mysql
     healthcheck:
       test:
-        - CMD
-        - mysqladmin
-        - ping
-        - -h
-        - localhost
-        - -u
-        - t3mt
-        - -pchange_me
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent",
+        ]
       interval: 10s
       timeout: 5s
-      retries: 20
+      retries: 12
+      start_period: 30s
     networks:
       - t3fap_net
 
   t3fap:
-    image: ghcr.io/qq85423296/t3fap:latest
+    image: ${T3FAP_IMAGE:-ghcr.io/qq85423296/t3fap:latest}
     container_name: t3fap_app
     restart: always
     depends_on:
       mysql:
         condition: service_healthy
-    environment:
-      - T3MT_PUBLIC_BASE_URL=http://127.0.0.1:8521
-      - T3MT_DATABASE_URL=mysql+pymysql://t3mt:change_me@mysql:3306/t3mt_next
-      - TZ=Asia/Shanghai
-    command:
-      - /bin/bash
-      - -c
-      - |
-        echo "============================================"
-        echo "Skipping Alembic migration to avoid SQL syntax error (e3q8)"
-        echo "============================================"
-        # alembic upgrade head || echo "Migration skipped"
-        echo "Starting application..."
-        uvicorn apps.api.main:app --host 0.0.0.0 --port 8521
     ports:
-      - ${T3FAP_PORT:-8521}:8521
+      - "${T3FAP_PORT:-8521}:8521"
+    environment:
+      TZ: Asia/Shanghai
+      T3MT_ENV: production
+      T3MT_RUN_MIGRATIONS: "${T3MT_RUN_MIGRATIONS:-1}"
+      T3FAP_INSTALL_TYPE: compose
+      T3FAP_UPDATE_AGENT_URL: http://t3fap-update-agent:8787
+      T3FAP_UPDATE_AGENT_TOKEN_FILE: /run/t3fap-update/token
+      T3MT_LOG_LEVEL: INFO
+      T3MT_PUBLIC_BASE_URL: "${T3MT_PUBLIC_BASE_URL:-}"
+      T3MT_DATABASE_URL: mysql+pymysql://${MYSQL_USER:-t3mt}:${MYSQL_PASSWORD:?请在 .env 设置 MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-t3mt_next}?charset=utf8mb4
+      T3MT_ENABLE_QQBOT_GATEWAY: "0"
+      T3MT_QQBOT_GATEWAY_RETRY_SECONDS: "15"
     volumes:
-      - /vol2/1000/docker/t3fap/data:/app/storage
-      - /vol1/1000/downloads/t3mt/strm:/app/backend/downloads
-    networks:
-      - t3fap_net
+      - ${T3FAP_DATA_PATH:-./data}:/app/storage
+      - ${T3FAP_DOWNLOADS_PATH:-./downloads}:/app/backend/downloads
+      - t3fap-update-token:/run/t3fap-update:ro
+    networks: [t3fap_net, update-control]
+
+  t3fap-update-agent:
+    image: ${T3FAP_UPDATER_IMAGE:-ghcr.io/qq85423296/t3fap:updater-latest}
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      T3FAP_INSTALL_TYPE: compose
+      T3FAP_UPDATE_SERVICE: t3fap
+      T3FAP_UPDATE_APP_URL: http://t3fap:8521
+      T3FAP_UPDATE_IMAGE: ${T3FAP_IMAGE:-ghcr.io/qq85423296/t3fap:latest}
+      T3FAP_UPDATE_TOKEN_DIR: /run/secrets/t3fap-update
+      T3FAP_UPDATE_STATE_DIR: /var/lib/t3fap-update
+      T3FAP_AUTO_UPDATE_ENABLED: "${T3FAP_AUTO_UPDATE_ENABLED:-false}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - t3fap-update-token:/run/secrets/t3fap-update
+      - t3fap-update-state:/var/lib/t3fap-update
+    networks: [update-control]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 networks:
   t3fap_net:
     driver: bridge
+  update-control:
+    internal: true
+volumes:
+  t3fap-update-token:
+  t3fap-update-state:
