@@ -1,7 +1,16 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-23T14:45:17+08:00",
+  "updated_at": "2026-12-25T14:16:39+08:00",
   "items": [
+    {
+      "id": "protected-ts-dynamic-cdn-20261225",
+      "title": "T3FAP v3.1.13 受保护 TS 分片动态域名兼容",
+      "content": "修复：受保护 TS 分片地址及重定向目标不再因公网 CDN 域名变动而被固定域名名单拒绝。\n优化：逐跳检查公网地址并固定连接目标，跨源重定向不再携带来源头，取流诊断不记录实际主机名。",
+      "status": "published",
+      "published_at": "2026-12-25T14:16:39+08:00",
+      "updated_at": "2026-12-25T14:16:39+08:00",
+      "created_at": "2026-12-25T14:06:31+08:00"
+    },
     {
       "id": "official-playback-continuity-20261223",
       "title": "T3FAP v3.1.12 播放容量与跨会话资产核对",
