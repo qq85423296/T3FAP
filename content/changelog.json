@@ -1,7 +1,34 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-25T14:16:39+08:00",
+  "updated_at": "2026-12-26T12:34:43+08:00",
   "items": [
+    {
+      "id": "playback-iqiyi-embedded-iv-slot-20261226",
+      "title": "T3FAP v3.1.14 爱奇艺 4K 切换分片解密",
+      "content": "修复：爱奇艺 4K 切换后的 .bbts 分片将 IV 槽放在首个 TS 包负载内而非段前文字头时，播放处理会误判为明文，导致约 6 分钟后只有声音没有画面。现在与参考实现一致，从分片原始前 4096 字节提取 IV 槽后再解密，保留切换前明文分片直通和原有音视频内容。",
+      "status": "published",
+      "published_at": "2026-12-26T12:34:43+08:00",
+      "updated_at": "2026-12-26T12:34:43+08:00",
+      "created_at": "2026-12-26T12:25:30+08:00"
+    },
+    {
+      "id": "playback-ts-adaptation-padding-20261226",
+      "title": "T3FAP v3.1.14 视频短包兼容性",
+      "content": "修复：重新封装 MPEG-TS 视频时，部分短包在补齐长度后会带有错误的适配字段标志。现在会正确写入标志和填充字节，保留原有音视频内容。",
+      "status": "published",
+      "published_at": "2026-12-26T12:34:43+08:00",
+      "updated_at": "2026-12-26T12:34:43+08:00",
+      "created_at": "2026-12-26T10:34:10+08:00"
+    },
+    {
+      "id": "playback-segment-session-consistency-20261226",
+      "title": "T3FAP v3.1.14 播放会话更新时的分片一致性",
+      "content": "修复：播放会话关闭或资源版本变化时，停止交付已失效的在途分片，避免旧请求刷新新会话。\n修复：重新建立处理会话时清除该会话原有分片缓存。相同会话正常续期时继续复用有效分片。",
+      "status": "published",
+      "published_at": "2026-12-26T12:34:43+08:00",
+      "updated_at": "2026-12-26T12:34:43+08:00",
+      "created_at": "2026-12-26T09:10:41+08:00"
+    },
     {
       "id": "protected-ts-dynamic-cdn-20261225",
       "title": "T3FAP v3.1.13 受保护 TS 分片动态域名兼容",
